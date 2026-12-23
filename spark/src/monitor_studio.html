@@ -14,14 +14,22 @@ h1{font-size:20px;margin:0;font-weight:600}button,input{font:inherit}button{curs
 .stream-layer{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block}#overlay{position:absolute;left:0;top:0;z-index:3;cursor:crosshair;touch-action:none}
 .metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:1px solid #384148;border-top:0;background:#181d20}
 .metric{padding:10px;border-right:1px solid #30383d;min-width:0}.metric:nth-child(4n){border-right:0}.metric label{display:block;color:#8f9aa2;font-size:11px;margin-bottom:4px}.metric span{font-family:Consolas,monospace;font-size:13px;word-break:break-all}
-.sidebar{display:flex;flex-direction:column;gap:12px}.section{border-top:2px solid #4c5961;padding-top:10px}.section h2{font-size:14px;margin:0 0 10px;font-weight:600}
+.sidebar{display:flex;flex-direction:column;gap:12px}.section{border-top:2px solid #4c5961;padding-top:10px;min-width:0}.section h2{font-size:14px;margin:0 0 10px;font-weight:600}
 .row{display:flex;gap:8px;align-items:center;margin-bottom:8px}.row>*{min-width:0}.grow{flex:1}.btn{border:1px solid #4b5860;background:#252d32;color:#e7ecef;border-radius:4px;padding:8px 10px}
 .btn:hover{background:#334047}.btn.primary{background:#256544;border-color:#35885a}.btn.danger{border-color:#9a514b}.btn:disabled{opacity:.45;cursor:not-allowed}
 .roi-button{width:100%;text-align:left;display:flex;align-items:center;gap:8px}.swatch{width:12px;height:12px;display:inline-block;flex:none}.contact{background:#f04e46}.falling{background:#f0a52e}.reference{background:#4a9df5}
 .selection{padding:8px;background:#0d1113;border:1px solid #30383d;color:#9fd4b2;font-family:Consolas,monospace;min-height:36px;margin-bottom:8px;word-break:break-all}
 .field{display:grid;grid-template-columns:1fr 120px;align-items:center;gap:8px;margin-bottom:8px}.field label{color:#b4bec4;font-size:12px}
-input{width:100%;background:#0d1113;color:#e7ecef;border:1px solid #455159;border-radius:3px;padding:7px}input[type=checkbox]{width:18px;height:18px;padding:0;accent-color:#35885a}input:focus{outline:1px solid #6699b8}
-.event{padding:8px 0;border-top:1px solid #30383d;font-size:12px}.event:first-child{border-top:0}.event a{color:#8fc4ef;margin-right:10px}.muted{color:#8f9aa2}.error{color:#f08a80}
+input,select{width:100%;max-width:100%;background:#0d1113;color:#e7ecef;border:1px solid #455159;border-radius:3px;padding:7px}input[type=checkbox]{width:18px;height:18px;padding:0;accent-color:#35885a}input:focus,select:focus{outline:1px solid #6699b8}select{font-size:12px;text-overflow:ellipsis}
+[hidden]{display:none!important}
+.section-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}.section-head h2{margin:0;min-width:0}
+.field-stack{display:flex;flex-direction:column;gap:6px;margin-bottom:8px;min-width:0}.field-stack label{color:#b4bec4;font-size:12px}
+.event-preview{margin:8px 0;background:#0d1113;border:1px solid #30383d;border-radius:3px;min-height:110px;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.event-preview img{display:block;width:100%;max-height:240px;height:auto;object-fit:contain;background:#030405}
+.snapshot-hint{padding:12px;font-size:12px;text-align:center}
+.event-meta{font-size:12px;color:#b4bec4;line-height:1.5;overflow-wrap:anywhere;word-break:break-word;margin-bottom:6px}
+.event-links{display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:12px}.event-links a{color:#8fc4ef}
+.muted{color:#8f9aa2}.error{color:#f08a80}
 #toast{position:fixed;right:18px;bottom:18px;max-width:360px;padding:10px 14px;background:#263238;border:1px solid #64747e;border-radius:4px;display:none;z-index:5}
 @media(max-width:1000px){.layout{grid-template-columns:1fr;padding:10px}.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.source{margin-left:0}.sidebar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:620px){.sidebar{display:flex}.layout{padding:6px}header{padding:10px}.metrics{grid-template-columns:1fr 1fr}.metric{padding:8px}.field{grid-template-columns:1fr 100px}}
@@ -74,17 +82,117 @@ input{width:100%;background:#0d1113;color:#e7ecef;border:1px solid #455159;borde
       <div class="row"><button class="btn grow" onclick="saveFeishuUrl()">保存链接</button><button class="btn grow" onclick="testFeishu()">发送测试卡片</button></div>
       <div id="feishuState" class="muted">未配置</div>
     </section>
-    <section class="section"><h2>最近事件</h2><div id="events" class="muted">暂无事件</div></section>
+    <section class="section">
+      <div class="section-head">
+        <h2>异常抓拍</h2>
+        <span id="eventCount" class="muted">0 条</span>
+      </div>
+      <div id="eventsEmpty" class="muted">暂无异常抓拍</div>
+      <div id="eventViewer" hidden>
+        <div class="field-stack">
+          <label for="eventSelect">选择异常记录（最新在前）</label>
+          <select id="eventSelect" aria-label="选择异常抓拍记录"></select>
+        </div>
+        <div class="event-preview">
+          <img id="eventSnapshot" alt="当前选中的异常抓拍" decoding="async" hidden>
+          <div id="eventSnapshotHint" class="snapshot-hint muted"></div>
+        </div>
+        <div id="eventMeta" class="event-meta"></div>
+        <div class="event-links">
+          <a id="eventSnapshotLink" target="_blank" rel="noopener" hidden>查看原图</a>
+          <a id="eventClipLink" target="_blank" rel="noopener" hidden>查看录像</a>
+          <span id="eventClipStatus" class="muted"></span>
+        </div>
+      </div>
+    </section>
   </aside>
 </main>
 <div id="toast"></div>
 <script>
 let img=document.getElementById('stream'),backImg=document.getElementById('streamBack');const canvas=document.getElementById('overlay'),ctx=canvas.getContext('2d');
+const eventCountEl=document.getElementById('eventCount'),eventsEmptyEl=document.getElementById('eventsEmpty'),eventViewerEl=document.getElementById('eventViewer'),eventSelect=document.getElementById('eventSelect'),eventSnapshot=document.getElementById('eventSnapshot'),eventSnapshotHint=document.getElementById('eventSnapshotHint'),eventMetaEl=document.getElementById('eventMeta'),eventSnapshotLink=document.getElementById('eventSnapshotLink'),eventClipLink=document.getElementById('eventClipLink'),eventClipStatus=document.getElementById('eventClipStatus');
+const MAX_EVENTS=50,CAMERA_LABEL='1#A';
 let state={rois:{},mode:'CALIBRATING',events:[]},drawing=false,start=null,current=null,toastTimer=null;
+let eventList=[],selectedEventKey='',knownLatestKey='',activeSnapshotUrl='',optionsSignature='';
 const roiColors={contact_roi:'#f04e46',falling_roi:'#f0a52e',reference_roi:'#4a9df5'};
 const roiNames={contact_roi:'contact',falling_roi:'falling',reference_roi:'reference'};
 function toast(message,isError=false){const el=document.getElementById('toast');el.textContent=message;el.className=isError?'error':'';el.style.display='block';clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.style.display='none',3500)}
-function esc(value){return String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function eventKey(e){if(!e||typeof e!=='object')return'';return String(e.name||e.snapshot||`${e.time||''}_${e.timestamp_ms??''}_${e.level||''}_${e.color_type||''}`)}
+function normalizeEvents(raw){if(!Array.isArray(raw))return{items:[],total:0};const seen=new Set(),items=[];for(const e of raw){if(!e||typeof e!=='object')continue;const key=eventKey(e);if(!key||seen.has(key))continue;seen.add(key);items.push(e)}return{items:items.slice(0,MAX_EVENTS),total:items.length}}
+function safeRecordingUrl(filename){if(!filename)return'';const name=String(filename);if(name.includes('..')||name.includes('/')||name.includes('\\'))return'';return'/recordings/'+encodeURIComponent(name)}
+function formatEventOption(e,index){const parts=[];if(index===0)parts.push('[最新]');if(e.time)parts.push(String(e.time));else if(e.name)parts.push(String(e.name));parts.push(String(e.camera||CAMERA_LABEL));const eventLabel=[e.level,e.color_type].filter(Boolean).join('/');parts.push(eventLabel||'异常');if(e.timestamp_ms!==undefined&&e.timestamp_ms!==null&&e.timestamp_ms!=='')parts.push(`${e.timestamp_ms}ms`);return parts.join(' · ')}
+function clearSnapshot(hintText=''){activeSnapshotUrl='';eventSnapshot.removeAttribute('src');eventSnapshot.hidden=true;if(hintText){eventSnapshotHint.textContent=hintText;eventSnapshotHint.hidden=false}else{eventSnapshotHint.textContent='';eventSnapshotHint.hidden=true}}
+function renderSelectedEvent(){
+  if(!eventList.length){clearSnapshot();eventMetaEl.textContent='';eventSnapshotLink.removeAttribute('href');eventSnapshotLink.hidden=true;eventClipLink.removeAttribute('href');eventClipLink.hidden=true;eventClipStatus.textContent='';eventSelect.title='';return}
+  let idx=eventList.findIndex(e=>eventKey(e)===selectedEventKey);
+  if(idx<0){idx=0;selectedEventKey=eventKey(eventList[0])}
+  const e=eventList[idx],label=formatEventOption(e,idx);
+  if(eventSelect.value!==selectedEventKey)eventSelect.value=selectedEventKey;
+  eventSelect.title=label;
+  const metaParts=[`相机 ${e.camera||CAMERA_LABEL}`,e.time?`时间 ${e.time}`:'',`事件 ${[e.level,e.color_type].filter(Boolean).join(' / ')||'异常'}`,e.timestamp_ms!==undefined&&e.timestamp_ms!==null&&e.timestamp_ms!==''?`帧时刻 ${e.timestamp_ms} ms`:''].filter(Boolean);
+  eventMetaEl.textContent=metaParts.join(' · ');
+  const snapUrl=safeRecordingUrl(e.snapshot);
+  if(snapUrl){
+    if(activeSnapshotUrl!==snapUrl){
+      activeSnapshotUrl=snapUrl;
+      eventSnapshot.hidden=true;
+      eventSnapshotHint.textContent='正在加载抓拍...';
+      eventSnapshotHint.hidden=false;
+      eventSnapshot.src=snapUrl;
+    }
+    eventSnapshotLink.href=snapUrl;
+    eventSnapshotLink.hidden=false;
+  }else{
+    clearSnapshot('该记录无抓拍图片');
+    eventSnapshotLink.removeAttribute('href');
+    eventSnapshotLink.hidden=true;
+  }
+  const clipUrl=safeRecordingUrl(e.clip);
+  if(clipUrl&&e.clip_ready){
+    eventClipLink.href=clipUrl;
+    eventClipLink.hidden=false;
+    eventClipStatus.textContent='';
+  }else if(clipUrl){
+    eventClipLink.removeAttribute('href');
+    eventClipLink.hidden=true;
+    eventClipStatus.textContent='录像处理中';
+  }else{
+    eventClipLink.removeAttribute('href');
+    eventClipLink.hidden=true;
+    eventClipStatus.textContent='未单独录像';
+  }
+}
+function renderEvents(raw){
+  const {items,total}=normalizeEvents(raw);
+  eventCountEl.textContent=total>items.length?`最近 ${items.length} / ${total} 条`:`${items.length} 条`;
+  if(!items.length){
+    eventList=[];selectedEventKey='';knownLatestKey='';
+    if(optionsSignature!==''){eventSelect.replaceChildren();optionsSignature=''}
+    eventsEmptyEl.hidden=false;eventViewerEl.hidden=true;
+    renderSelectedEvent();
+    return;
+  }
+  const latestKey=eventKey(items[0]),isNewLatest=latestKey!==knownLatestKey;
+  eventList=items;
+  const labels=items.map((e,i)=>({key:eventKey(e),text:formatEventOption(e,i)}));
+  const sig=labels.map(x=>`${x.key}\0${x.text}`).join('\n');
+  if(sig!==optionsSignature){
+    while(eventSelect.options.length>labels.length)eventSelect.remove(eventSelect.options.length-1);
+    for(let i=0;i<labels.length;i++){
+      let opt=eventSelect.options[i];
+      if(!opt){opt=document.createElement('option');eventSelect.add(opt)}
+      if(opt.value!==labels[i].key)opt.value=labels[i].key;
+      if(opt.textContent!==labels[i].text)opt.textContent=labels[i].text;
+    }
+    optionsSignature=sig;
+  }
+  if(isNewLatest||!items.some(e=>eventKey(e)===selectedEventKey)){
+    selectedEventKey=latestKey;
+    knownLatestKey=latestKey;
+  }
+  eventsEmptyEl.hidden=true;eventViewerEl.hidden=false;
+  renderSelectedEvent();
+}
 async function api(path){const response=await fetch(path);const data=await response.json();if(data.status==='error')throw new Error(data.msg||'request failed');return data}
 function initCanvas(){const width=Math.round(img.clientWidth),height=Math.round(img.clientHeight);if(width<=0||height<=0||!img.naturalWidth||!img.naturalHeight)return;if(canvas.width!==width)canvas.width=width;if(canvas.height!==height)canvas.height=height;redraw()}
 function scales(){return {x:canvas.width/(img.naturalWidth||1),y:canvas.height/(img.naturalHeight||1)}}
@@ -102,7 +210,7 @@ function render(data){state=data;const monitor=data.mode==='MONITORING',mode=doc
   const relayEnabled=!!data.relay_trip_enabled,relayEnergized=!!data.relay_energized,relayToggle=document.getElementById('relayEnabled');if(document.activeElement!==relayToggle)relayToggle.checked=relayEnabled;
   document.getElementById('mRelay').textContent=!relayEnabled?'未启用':(relayEnergized?'通电指令':'已断电');const relayState=document.getElementById('relayState');relayState.textContent=!relayEnabled?'联动未启用':(relayEnergized?'Y1 通电指令已下发，等待人工复位':(data.relay_connected?'Y1 已连接，等待异常事件':'Y1 未连接，正在重连'));relayState.className=relayEnergized?'error':'muted';
   setIdle('thSat',(data.thresholds||{}).rel_saturation??0.01);setIdle('thFlicker',(data.thresholds||{}).flicker??0.5);setIdle('thColor',(data.thresholds||{}).color_match_ratio??0.5);setIdle('confirmMs',data.confirm_duration_ms??200);setIdle('cooldown',data.cooldown_sec??60);setIdle('feishuUrl',(data.feishu||{}).web_monitor_url||'auto');
-  document.getElementById('feishuState').textContent=data.feishu&&data.feishu.enabled?'已配置':'未启用';document.getElementById('events').innerHTML=data.events&&data.events.length?data.events.map(e=>`<div class="event"><strong>${esc(e.level)} / ${esc(e.color_type)}</strong><div>${esc(e.time)} · ${e.timestamp_ms} ms</div><a href="/recordings/${encodeURIComponent(e.snapshot)}" target="_blank">抓拍</a>${e.clip?(e.clip_ready?`<a href="/recordings/${encodeURIComponent(e.clip)}" target="_blank">录像</a>`:'<span class="muted">录像处理中</span>'):'<span class="muted">未单独录像</span>'}</div>`).join(''):'<span class="muted">暂无事件</span>';initCanvas()}
+  document.getElementById('feishuState').textContent=data.feishu&&data.feishu.enabled?'已配置':'未启用';renderEvents(data.events);initCanvas()}
 async function refresh(){try{const response=await fetch('/api/status');render(await response.json())}catch(_){}}
 function selected(){if(!current){toast('尚未选择区域',true);return null}const b=boxOriginal(current);if(b.x2-b.x1<8||b.y2-b.y1<8){toast('区域尺寸无效',true);return null}return b}
 async function bindRoi(name){const b=selected();if(!b)return;try{await api(`/api/set_roi?name=${name}&x1=${b.x1}&y1=${b.y1}&x2=${b.x2}&y2=${b.y2}`);current=null;document.getElementById('selection').textContent='未选择区域';toast(`${roiNames[name]} 已保存`);refresh()}catch(e){toast(e.message,true)}}
@@ -115,7 +223,10 @@ async function saveRelaySettings(){const toggle=document.getElementById('relayEn
 async function resetRelay(){if(!confirm('确认将 Y1 断电复位？'))return;try{await api('/api/relay_reset');toast('Y1 断电复位指令已下发');refresh()}catch(e){toast(e.message,true)}}
 async function saveFeishuUrl(){try{await api('/api/set_feishu_url?url='+encodeURIComponent(document.getElementById('feishuUrl').value||'auto'));toast('飞书大屏链接已保存');refresh()}catch(e){toast(e.message,true)}}
 async function testFeishu(){try{await api('/api/feishu_test');toast('测试卡片已提交')}catch(e){toast(e.message,true)}}
-window.addEventListener('keydown',event=>{if(event.target.tagName==='INPUT')return;const key=event.key.toLowerCase();if(key==='c')bindRoi('contact_roi');if(key==='f')bindRoi('falling_roi');if(key==='r')bindRoi('reference_roi')});
+window.addEventListener('keydown',event=>{if(event.target.tagName==='INPUT'||event.target.tagName==='SELECT')return;const key=event.key.toLowerCase();if(key==='c')bindRoi('contact_roi');if(key==='f')bindRoi('falling_roi');if(key==='r')bindRoi('reference_roi')});
+eventSelect.addEventListener('change',()=>{selectedEventKey=eventSelect.value;renderSelectedEvent()});
+eventSnapshot.addEventListener('load',()=>{if(activeSnapshotUrl&&eventSnapshot.getAttribute('src')===activeSnapshotUrl){eventSnapshotHint.hidden=true;eventSnapshot.hidden=false}});
+eventSnapshot.addEventListener('error',()=>{if(activeSnapshotUrl&&eventSnapshot.getAttribute('src')===activeSnapshotUrl){eventSnapshot.hidden=true;eventSnapshotHint.textContent='抓拍图片加载失败或文件不存在';eventSnapshotHint.hidden=false}});
 function swapStream(){if(!backImg)return;backImg.onload=()=>{backImg.onload=null;backImg.style.zIndex='2';backImg.style.opacity='1';img.style.zIndex='1';img.style.opacity='0';const old=img;img=backImg;backImg=old;setTimeout(()=>{if(old!==img)old.src=''},100);initCanvas()};backImg.src='/video_feed?t='+Date.now()}
 img.addEventListener('load',initCanvas);window.addEventListener('resize',initCanvas);setInterval(refresh,800);setInterval(swapStream,60000);refresh();
 </script>
