@@ -2,6 +2,8 @@
 #include <vector>
 #include <string>
 #include <chrono>
+#include <ctime>
+#include <deque>
 #include <iomanip>
 #include <thread>
 #include <mutex>
@@ -13,6 +15,8 @@
 #include <regex>
 #include <algorithm>
 #include <unistd.h>
+#include <cerrno>
+#include <sys/stat.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
@@ -25,12 +29,14 @@
 #include <opencv2/core.hpp>
 #include <opencv2/imgproc.hpp>
 #include <opencv2/imgcodecs.hpp>
+#include <opencv2/videoio.hpp>
 #include <memory>
 #include <set>
 
 #include "../feishu_client.h"
 #include "../relay_client.h"
 #include "../env_utils.h"
+#include "water_event_latch.h"
 
 // 系统运行阶段状态机枚举
 enum SystemMode {
@@ -259,17 +265,87 @@ struct PipeUnit {
     double recover_start = 0.0;
     double last_alarm_time = 0.0;
     bool alarmed = false;
+    WaterEventLatch event_latch;
     int relay_channel = 0; // 3~8 对应 Y3~Y8
 };
+
+static std::string json_escape_text(const std::string& value) {
+    std::ostringstream escaped;
+    escaped << '"';
+    for (unsigned char character : value) {
+        switch (character) {
+            case '"': escaped << "\\\""; break;
+            case '\\': escaped << "\\\\"; break;
+            case '\b': escaped << "\\b"; break;
+            case '\f': escaped << "\\f"; break;
+            case '\n': escaped << "\\n"; break;
+            case '\r': escaped << "\\r"; break;
+            case '\t': escaped << "\\t"; break;
+            default:
+                if (character < 0x20) {
+                    escaped << "\\u" << std::hex << std::setw(4) << std::setfill('0')
+                            << static_cast<int>(character) << std::dec;
+                } else {
+                    escaped << static_cast<char>(character);
+                }
+        }
+    }
+    escaped << '"';
+    return escaped.str();
+}
+
+static bool ensure_output_directory(const std::string& path) {
+    if (path.empty()) return false;
+    std::string current;
+    std::size_t offset = 0;
+    if (path[0] == '/') {
+        current = "/";
+        offset = 1;
+    }
+    while (offset <= path.size()) {
+        const std::size_t slash = path.find('/', offset);
+        const std::string part = path.substr(
+            offset, slash == std::string::npos ? std::string::npos : slash - offset);
+        if (!part.empty()) {
+            if (!current.empty() && current.back() != '/') current += '/';
+            current += part;
+            if (mkdir(current.c_str(), 0755) != 0 && errno != EEXIST) return false;
+        }
+        if (slash == std::string::npos) break;
+        offset = slash + 1;
+    }
+    return true;
+}
+
+static std::string water_event_time_name(int pipe_id, std::string& readable) {
+    const auto now = std::chrono::system_clock::now();
+    const auto milliseconds = std::chrono::duration_cast<std::chrono::milliseconds>(
+        now.time_since_epoch()) % 1000;
+    const std::time_t raw = std::chrono::system_clock::to_time_t(now);
+    std::tm local{};
+    localtime_r(&raw, &local);
+    char base[32];
+    char text[64];
+    std::strftime(base, sizeof(base), "%Y%m%d_%H%M%S", &local);
+    std::strftime(text, sizeof(text), "%Y-%m-%d %H:%M:%S", &local);
+    readable = text;
+    std::ostringstream name;
+    name << "water_event_" << base << '_' << std::setfill('0') << std::setw(3)
+         << milliseconds.count() << "_p" << pipe_id;
+    return name.str();
+}
 
 // 截断分析器类
 class WaterAnalyzer {
 public:
-    WaterAnalyzer() : frame_idx_(0) {
+    WaterAnalyzer()
+        : frame_idx_(0),
+          recordings_dir_(env_or("WATER_RECORDINGS_DIR", "water/recordings")) {
         // 开机默认不加载任何死板预设框，必须由用户通过鼠标画框来标定！
         pipes_.clear();
 
         locate_config_path();
+        ensure_output_directory(recordings_dir_);
         load_feishu_config();
 
         feishu_ = std::make_shared<FeishuClient>();
@@ -300,13 +376,35 @@ public:
     }
 
     ~WaterAnalyzer() {
+        finish_recording_workers();
         if (relay_) {
             relay_->reset_all();
         }
     }
 
+    void finish_recording_workers() {
+        std::vector<std::thread> workers;
+        {
+            std::lock_guard<std::mutex> lock(data_mutex_);
+            finalize_all_recordings_locked();
+            workers.swap(recording_threads_);
+        }
+        for (auto& worker : workers) {
+            if (worker.joinable()) worker.join();
+        }
+    }
+
+    std::string recordings_dir() const {
+        return recordings_dir_;
+    }
+
     void locate_config_path() {
-        std::vector<std::string> paths = {"../../water_config.json", "../water_config.json", "water_config.json"};
+        std::vector<std::string> paths = {
+            "water/water_config.json",
+            "../../water_config.json",
+            "../water_config.json",
+            "water_config.json"
+        };
         for (const auto& p : paths) {
             std::ifstream in(p);
             if (in.good()) {
@@ -415,6 +513,7 @@ public:
                 p.state = 0;
                 p.low_start = 0.0;
                 p.alarmed = false;
+                p.event_latch.reset();
                 found = true;
                 break;
             }
@@ -432,6 +531,7 @@ public:
             p.state = 0;
             p.low_start = 0.0;
             p.alarmed = false;
+            p.event_latch.reset();
             pipes_.push_back(p);
         }
 
@@ -517,6 +617,7 @@ public:
                     p.state = 0;
                     p.low_start = 0.0;
                     p.alarmed = false;
+                    p.event_latch.reset();
                     pipes_.push_back(p);
                 }
             }
@@ -617,7 +718,10 @@ public:
             p.state = 0;
             p.low_start = 0.0;
             p.alarmed = false;
+            p.event_latch.reset();
         }
+        recent_frames_.clear();
+        finalize_all_recordings_locked();
         std::cout << "\n🟡 [模式切换] 进入【管口标定阶段】！告警已挂起，安全等待用户画框。" << std::endl;
     }
 
@@ -635,9 +739,12 @@ public:
             p.state = 0;
             p.low_start = 0.0;
             p.alarmed = false;
+            p.event_latch.reset();
             p.current_energy = 15.0f;
             p.avg_energy = 15.0f;
         }
+        recent_frames_.clear();
+        finalize_all_recordings_locked();
         g_system_mode = MODE_MONITORING;
         std::cout << "\n🟢 [模式切换] 标定完成！正式启动【冷却水监控预警系统】（监控管口数: " 
                   << pipes_.size() << " 根）" << std::endl;
@@ -651,7 +758,12 @@ public:
     }
 
     // 核心动能分析循环 (仅在 MONITORING 模式下计算动能并触发联动)
-    void process(const cv::Mat& bgr_frame, double now_sec) {
+    void process(
+        const cv::Mat& bgr_frame,
+        const std::vector<uchar>& jpeg,
+        double now_sec,
+        std::int64_t timestamp_ms,
+        double source_fps) {
         if (bgr_frame.empty()) return;
         frame_idx_++;
 
@@ -669,6 +781,8 @@ public:
             prev_gray_ = blurred.clone();
             return;
         }
+
+        observe_monitoring_frame_locked(jpeg, timestamp_ms, source_fps);
 
         // 监控模式下：启动抗抖纠偏与动能帧差
         tracker_.update(gray);
@@ -726,6 +840,11 @@ public:
                             }
                         }
 
+                        if (p.event_latch.confirm_alarm()) {
+                            record_event_locked(
+                                p, bgr_frame, jpeg, now_sec, timestamp_ms, source_fps);
+                        }
+
                         if (feishu_) {
                             if (p.last_alarm_time <= 0.0 || (now_sec - p.last_alarm_time >= cooldown_sec_)) {
                                 p.last_alarm_time = now_sec;
@@ -747,6 +866,7 @@ public:
                     if (rec_dur >= recovery_duration_sec_) {
                         p.state = 0; // 绿色 OK
                         p.alarmed = false;
+                        p.event_latch.reset();
                         p.recover_start = 0.0;
                         int relay_ch = (p.relay_channel > 0) ? p.relay_channel : (p.id + 2);
                         if (relay_) {
@@ -856,12 +976,173 @@ public:
                << "\"threshold\": " << p.threshold << ", \"energy\": " << std::fixed << std::setprecision(1) << p.current_energy << ", "
                << "\"state\": " << p.state << "}" << (i + 1 < pipes_.size() ? "," : "") << "\n";
         }
+        ss << "  ],\n";
+        ss << "  \"recording_active\": " << (!active_recordings_.empty() ? "true" : "false") << ",\n";
+        ss << "  \"last_recording\": " << json_escape_text(last_recording_) << ",\n";
+        ss << "  \"recording_error\": " << json_escape_text(recording_error_) << ",\n";
+        ss << "  \"events\": [\n";
+        for (std::size_t offset = 0; offset < events_.size(); ++offset) {
+            const EventInfo& event = events_[events_.size() - 1 - offset];
+            ss << "    {\"name\": " << json_escape_text(event.base_name)
+               << ", \"time\": " << json_escape_text(event.time_text)
+               << ", \"level\": " << json_escape_text(event.level)
+               << ", \"timestamp_ms\": " << event.timestamp_ms
+               << ", \"snapshot\": " << json_escape_text(event.base_name + ".jpg")
+               << ", \"clip\": " << json_escape_text(event.clip_name)
+               << ", \"clip_ready\": " << (event.clip_ready ? "true" : "false") << "}"
+               << (offset + 1 < events_.size() ? "," : "") << "\n";
+        }
         ss << "  ]\n";
         ss << "}";
         return ss.str();
     }
 
 private:
+    struct JpegFrame {
+        std::int64_t timestamp_ms = 0;
+        std::vector<uchar> bytes;
+    };
+
+    struct EventInfo {
+        std::string base_name;
+        std::string clip_name;
+        std::string time_text;
+        std::string level;
+        std::int64_t timestamp_ms = 0;
+        bool clip_ready = false;
+    };
+
+    struct RecordingJob {
+        std::string base_name;
+        double fps = 30.0;
+        std::int64_t post_end_ms = 0;
+        std::vector<JpegFrame> frames;
+    };
+
+    void observe_monitoring_frame_locked(
+        const std::vector<uchar>& jpeg,
+        std::int64_t timestamp_ms,
+        double source_fps) {
+        const double safe_fps = source_fps > 0.0 ? source_fps : 30.0;
+        const std::size_t capacity = static_cast<std::size_t>(10.0 * safe_fps) + 2;
+        recent_frames_.push_back(JpegFrame{timestamp_ms, jpeg});
+        while (recent_frames_.size() > capacity) recent_frames_.pop_front();
+
+        for (auto& job : active_recordings_) {
+            job.frames.push_back(JpegFrame{timestamp_ms, jpeg});
+        }
+        for (auto item = active_recordings_.begin(); item != active_recordings_.end();) {
+            if (timestamp_ms >= item->post_end_ms) {
+                RecordingJob job = std::move(*item);
+                item = active_recordings_.erase(item);
+                recording_threads_.emplace_back(
+                    &WaterAnalyzer::recording_worker, this, std::move(job));
+            } else {
+                ++item;
+            }
+        }
+    }
+
+    void record_event_locked(
+        const PipeUnit& pipe,
+        const cv::Mat& frame,
+        const std::vector<uchar>& jpeg,
+        double now_sec,
+        std::int64_t timestamp_ms,
+        double source_fps) {
+        EventInfo event;
+        event.base_name = water_event_time_name(pipe.id, event.time_text);
+        event.level = "Pipe " + std::to_string(pipe.id) + " \xC2\xB7 " + pipe.name;
+        event.timestamp_ms = timestamp_ms;
+
+        const std::string snapshot_name = event.base_name + ".jpg";
+        cv::Mat snapshot = frame.clone();
+        if (!snapshot.empty()) {
+            cv::putText(snapshot, "Pipe " + std::to_string(pipe.id) + " FLOW ALARM",
+                cv::Point(24, 48), cv::FONT_HERSHEY_SIMPLEX, 1.0,
+                cv::Scalar(0, 0, 255), 2, cv::LINE_AA);
+            cv::imwrite(recordings_dir_ + "/" + snapshot_name, snapshot);
+        }
+
+        if (!jpeg.empty()) {
+            RecordingJob job;
+            job.base_name = event.base_name;
+            job.fps = source_fps > 0.0 ? source_fps : 30.0;
+            job.post_end_ms = timestamp_ms + 10000;
+            job.frames.assign(recent_frames_.begin(), recent_frames_.end());
+            event.clip_name = event.base_name + ".mp4";
+            active_recordings_.push_back(std::move(job));
+        }
+
+        events_.push_back(event);
+        while (events_.size() > 50) events_.pop_front();
+
+        std::ofstream log(recordings_dir_ + "/events.jsonl", std::ios::app);
+        log << "{\"name\":" << json_escape_text(event.base_name)
+            << ",\"time\":" << json_escape_text(event.time_text)
+            << ",\"level\":" << json_escape_text(event.level)
+            << ",\"timestamp_ms\":" << timestamp_ms
+            << ",\"snapshot\":" << json_escape_text(snapshot_name)
+            << ",\"clip\":" << json_escape_text(event.clip_name)
+            << ",\"pipe_id\":" << pipe.id
+            << ",\"energy\":" << std::fixed << std::setprecision(3) << pipe.current_energy
+            << ",\"threshold\":" << std::fixed << std::setprecision(3) << pipe.threshold
+            << ",\"alarm_time_sec\":" << now_sec << "}\n";
+        std::cout << "\n[异常事件] " << pipe.id << " 号管抓拍已写入 "
+                  << snapshot_name << std::endl;
+    }
+
+    void finalize_all_recordings_locked() {
+        for (auto& job : active_recordings_) {
+            recording_threads_.emplace_back(
+                &WaterAnalyzer::recording_worker, this, std::move(job));
+        }
+        active_recordings_.clear();
+    }
+
+    void recording_worker(RecordingJob job) {
+        std::string error;
+        if (job.frames.empty()) {
+            error = "recording contains no frames";
+        } else {
+            cv::VideoWriter writer;
+            bool opened = false;
+            std::size_t written = 0;
+            cv::Size size;
+            for (const JpegFrame& frame : job.frames) {
+                cv::Mat decoded = cv::imdecode(frame.bytes, cv::IMREAD_COLOR);
+                if (decoded.empty()) continue;
+                if (!opened) {
+                    size = decoded.size();
+                    writer.open(
+                        recordings_dir_ + "/" + job.base_name + ".mp4",
+                        cv::VideoWriter::fourcc('m', 'p', '4', 'v'),
+                        job.fps,
+                        size);
+                    if (!writer.isOpened()) {
+                        error = "failed to open recording writer";
+                        break;
+                    }
+                    opened = true;
+                }
+                if (decoded.size() == size) writer.write(decoded);
+                ++written;
+            }
+            if (opened) writer.release();
+            if (written == 0 && error.empty()) error = "recording contains no decodable frames";
+        }
+
+        std::lock_guard<std::mutex> lock(data_mutex_);
+        if (!error.empty()) {
+            recording_error_ = error;
+            return;
+        }
+        last_recording_ = job.base_name + ".mp4";
+        for (auto& event : events_) {
+            if (event.clip_name == last_recording_) event.clip_ready = true;
+        }
+    }
+
     std::mutex data_mutex_;
     std::vector<PipeUnit> pipes_;
     cv::Mat prev_gray_;
@@ -869,6 +1150,13 @@ private:
     AnchorTracker tracker_;
     int frame_idx_;
     std::string config_path_;
+    std::string recordings_dir_;
+    std::deque<JpegFrame> recent_frames_;
+    std::vector<RecordingJob> active_recordings_;
+    std::vector<std::thread> recording_threads_;
+    std::deque<EventInfo> events_;
+    std::string last_recording_;
+    std::string recording_error_;
     std::shared_ptr<FeishuClient> feishu_;
     std::shared_ptr<RelayClient> relay_;
 };
@@ -1374,6 +1662,113 @@ void http_server_worker(int port) {
                 close(client_fd);
             };
 
+            auto send_blob = [client_fd](
+                int status,
+                const std::string& reason,
+                const std::string& content_type,
+                const std::string& body) {
+                std::string resp = "HTTP/1.1 " + std::to_string(status) + " " + reason
+                                 + "\r\nContent-Type: " + content_type
+                                 + "\r\nContent-Length: " + std::to_string(body.length())
+                                 + "\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n" + body;
+                send(client_fd, resp.c_str(), resp.length(), MSG_NOSIGNAL);
+                close(client_fd);
+            };
+
+            auto send_first_file = [&send_blob](
+                const std::vector<std::string>& paths,
+                const std::string& content_type) {
+                for (const auto& path : paths) {
+                    std::ifstream input(path, std::ios::binary);
+                    if (!input.good()) continue;
+                    std::ostringstream body;
+                    body << input.rdbuf();
+                    send_blob(200, "OK", content_type, body.str());
+                    return true;
+                }
+                send_blob(404, "Not Found", "text/plain; charset=utf-8", "file not found\n");
+                return false;
+            };
+
+            std::istringstream request_line(req_str.substr(0, req_str.find('\r')));
+            std::string method;
+            std::string target;
+            request_line >> method >> target;
+            const std::string target_path = target.substr(0, target.find('?'));
+            auto request_is = [&target](const std::string& path) {
+                return target == path || target.rfind(path + "?", 0) == 0;
+            };
+
+            if (target == "/assets/sentinel.css") {
+                send_first_file(
+                    {"web/assets/sentinel.css", "../web/assets/sentinel.css"},
+                    "text/css; charset=utf-8");
+                return;
+            }
+            if (target == "/assets/monitor.js") {
+                send_first_file(
+                    {"web/assets/monitor.js", "../web/assets/monitor.js"},
+                    "text/javascript; charset=utf-8");
+                return;
+            }
+            if (target == "/assets/admin.css") {
+                send_first_file(
+                    {"web/assets/admin.css", "../web/assets/admin.css"},
+                    "text/css; charset=utf-8");
+                return;
+            }
+            if (target == "/assets/admin-water.js") {
+                send_first_file(
+                    {"web/assets/admin-water.js", "../web/assets/admin-water.js"},
+                    "text/javascript; charset=utf-8");
+                return;
+            }
+            if (request_is("/") || request_is("/index.html")) {
+                send_first_file(
+                    {
+                        "water/src/test/monitor_studio.html",
+                        "src/test/monitor_studio.html",
+                        "monitor_studio.html"
+                    },
+                    "text/html; charset=utf-8");
+                return;
+            }
+            if (request_is("/admin") || request_is("/admin/") || request_is("/calibrate")) {
+                send_first_file(
+                    {
+                        "water/src/test/admin_studio.html",
+                        "src/test/admin_studio.html",
+                        "admin_studio.html"
+                    },
+                    "text/html; charset=utf-8");
+                return;
+            }
+            if (target_path.rfind("/recordings/", 0) == 0) {
+                const std::string name = target_path.substr(std::strlen("/recordings/"));
+                if (name.empty() || name.find("..") != std::string::npos ||
+                    name.find('/') != std::string::npos ||
+                    name.find('\\') != std::string::npos) {
+                    send_blob(400, "Bad Request", "text/plain; charset=utf-8",
+                        "invalid recording name\n");
+                    return;
+                }
+                const std::string content_type =
+                    name.size() >= 4 && name.substr(name.size() - 4) == ".jpg"
+                        ? "image/jpeg"
+                        : (name.size() >= 4 && name.substr(name.size() - 4) == ".mp4"
+                            ? "video/mp4"
+                            : (name.size() >= 5 && name.substr(name.size() - 5) == ".jsonl"
+                                ? "application/x-ndjson"
+                                : "application/octet-stream"));
+                send_first_file(
+                    {
+                        g_analyzer.recordings_dir() + "/" + name,
+                        "recordings/" + name
+                    },
+                    content_type);
+                return;
+            }
+
             // 1. 获取系统实时状态与管口清单 /api/status
             if (req_str.find("/api/status") != std::string::npos) {
                 send_json(g_analyzer.get_status_json());
@@ -1585,61 +1980,6 @@ void http_server_worker(int port) {
                 return;
             }
 
-            // 14. 首页或标定页访问 -> 返回全功能交互式 HTML (动态注入当前系统最新状态与锚点/管口坐标)
-            bool is_page_req = false;
-            if (req_str.find("/api/") == std::string::npos &&
-                req_str.find("/video_feed") == std::string::npos &&
-                req_str.find("/set_pipe") == std::string::npos &&
-                req_str.find("/set_anchor") == std::string::npos &&
-                req_str.find("/clear_anchor") == std::string::npos &&
-                req_str.find("/delete_pipe") == std::string::npos &&
-                req_str.find("/clear_pipes") == std::string::npos &&
-                req_str.find("/load_history") == std::string::npos &&
-                req_str.find("/start_monitoring") == std::string::npos &&
-                req_str.find("/enter_calibrate") == std::string::npos &&
-                req_str.find("/cutoff") == std::string::npos) {
-                if (req_str.find("GET / ") != std::string::npos ||
-                    req_str.find("GET /?") != std::string::npos ||
-                    req_str.find("GET /index.html") != std::string::npos ||
-                    req_str.find("GET /calibrate") != std::string::npos) {
-                    is_page_req = true;
-                }
-            }
-
-            if (is_page_req) {
-                std::string html;
-                std::vector<std::string> html_paths = {
-                    "calibrate_studio.html",
-                    "../calibrate_studio.html",
-                    "/data/workspace/water/src/test/calibrate_studio.html"
-                };
-                for (const auto& hp : html_paths) {
-                    std::ifstream f(hp);
-                    if (f.good()) {
-                        std::stringstream buffer;
-                        buffer << f.rdbuf();
-                        html = buffer.str();
-                        break;
-                    }
-                }
-                if (html.empty()) html = CALIBRATE_HTML;
-
-                // 核心修复：服务端动态注入当前实时状态与锚点/管口坐标
-                // 确保新打开的浏览器标签页（如飞书告警/恢复卡片点击跳转）第一帧即可 100% 同步并绘制出全部管口和抗抖锚点！
-                std::string status_json = g_analyzer.get_status_json();
-                std::string placeholder = "/* __SERVER_BOOTSTRAP_PLACEHOLDER__ */";
-                size_t p_pos = html.find(placeholder);
-                if (p_pos != std::string::npos) {
-                    html.replace(p_pos, placeholder.length(), "window.__INITIAL_SERVER_STATE__ = " + status_json + ";");
-                }
-
-                std::string resp = "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: " 
-                                 + std::to_string(html.length()) + "\r\nConnection: close\r\n\r\n" + html;
-                send(client_fd, resp.c_str(), resp.length(), MSG_NOSIGNAL);
-                close(client_fd);
-                return;
-            }
-
             // 14. /video_feed -> 纯 MJPEG 高速实时推流
             struct timeval tv_snd{};
             tv_snd.tv_sec = 2;
@@ -1714,8 +2054,8 @@ int main(int argc, char** argv) {
         std::cout << "[Live] 硬件解码就绪，正在接收海康 RTSP 摄像头实时流..." << std::endl;
     } else {
         std::vector<std::string> img_paths = {
-            "/data/workspace/water/images/water_5_pipes_snapshot.jpg",
-            "/data/workspace/water/images/water_flow_sample.jpg",
+            "water/images/water_5_pipes_snapshot.jpg",
+            "water/images/water_flow_sample.jpg",
             "../../images/water_5_pipes_snapshot.jpg",
             "../images/water_5_pipes_snapshot.jpg"
         };
@@ -1781,9 +2121,15 @@ int main(int argc, char** argv) {
 
         auto now = std::chrono::steady_clock::now();
         double now_sec = std::chrono::duration<double>(now - start_time).count();
+        std::int64_t timestamp_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+            now - start_time).count();
+
+        // 先编码当前帧，事件抓拍与前后录像复用同一帧，不改变下方检测算法。
+        std::vector<uchar> jpeg_frame;
+        cv::imencode(".jpg", frame, jpeg_frame, encode_params);
 
         // 1. 动能分析与状态机流转 (标定阶段仅更新图像，不触发告警)
-        g_analyzer.process(frame, now_sec);
+        g_analyzer.process(frame, jpeg_frame, now_sec, timestamp_ms, fps);
 
         // 2. 计算实时 FPS
         frame_count++;
@@ -1800,10 +2146,8 @@ int main(int argc, char** argv) {
 
         // 4. 将画面压缩为 JPEG 供 Web 实时拉取
         {
-            std::vector<uchar> buf;
-            cv::imencode(".jpg", display, buf, encode_params);
             std::lock_guard<std::mutex> lock(g_frame_mutex);
-            g_jpeg_buffer = std::move(buf);
+            g_jpeg_buffer = std::move(jpeg_frame);
         }
 
         // 5. 控制台每 0.5 秒输出当前状态
@@ -1818,6 +2162,7 @@ int main(int argc, char** argv) {
         gst_object_unref(sink);
         gst_object_unref(pipeline);
     }
+    g_analyzer.finish_recording_workers();
     std::cout << "\n[退出] 程序已安全结束。" << std::endl;
     return 0;
 }
