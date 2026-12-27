@@ -2077,6 +2077,8 @@ int main(int argc, char** argv) {
     int web_port = 8080;
     std::thread web_thread(http_server_worker, web_port);
     web_thread.detach();
+    // 启动自动载入历史标定配置，避免重启后管口归零需手动点载入
+    g_analyzer.load_history_config();
 
     auto start_time = std::chrono::steady_clock::now();
     auto last_fps_time = start_time;
