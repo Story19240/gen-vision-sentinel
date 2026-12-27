@@ -33,10 +33,10 @@ inline void load_dotenv_file(const std::string& path) {
 }
 
 inline void init_dotenv() {
-    load_dotenv_file("/data/workspace/.env");
-    load_dotenv_file("/data/workspace/water/.env");
     load_dotenv_file("../../.env");
     load_dotenv_file("../.env");
+    load_dotenv_file("water/.env");
+    load_dotenv_file("spark/.env");
     load_dotenv_file(".env");
 }
 

@@ -34,7 +34,7 @@ ssh root@192.168.1.100
 tmux a -t agent_work
 
 # 2. 编译正式监控推流服务
-cd /data/workspace/water/src
+cd water/src
 make clean && make -j4
 
 # 3. 启动服务 (自动监听并广播 8080 Web大屏: http://192.168.1.100:8080)

@@ -40,7 +40,7 @@ int main(int argc, char** argv) {
             std::cout << "获取第 " << (i + 1) << " 帧成功! 尺寸: " << width << "x" << height << ", 字节数: " << map.size << std::endl;
 
             if (i == 4) {
-                cv::imwrite("/data/workspace/yolov8_trt_rtsp/live_frame.jpg", frame);
+                cv::imwrite("live_frame.jpg", frame);
                 std::cout << "第 5 帧已保存至 live_frame.jpg" << std::endl;
             }
 

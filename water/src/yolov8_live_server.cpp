@@ -149,8 +149,8 @@ void http_server_thread(int port) {
 int main(int argc, char** argv) {
     gst_init(&argc, &argv);
 
-    std::string engine_path = "/data/models/yolov8n_fp16.engine";
-    std::string labels_path = "/data/workspace/yolov8_trt_rtsp/labels.txt";
+    std::string engine_path = env_or("YOLO_ENGINE_PATH", "models/yolov8n_fp16.engine");
+    std::string labels_path = env_or("YOLO_LABELS_PATH", "DeepStream-Yolo/labels.txt");
     std::string rtsp_url = env_or("RTSP_URL", "rtsp://username:password@camera-host:554/path");
 
     std::cout << "[Init] 加载 YOLOv8 TensorRT 引擎: " << engine_path << std::endl;

@@ -9,8 +9,8 @@ int main(int argc, char** argv) {
     std::cout << "  YOLOv8 + TensorRT FP16 极速目标检测 (Jetson AGX)   " << std::endl;
     std::cout << "======================================================" << std::endl;
 
-    std::string engine_path = "/data/models/yolov8n_fp16.engine";
-    std::string labels_path = "/data/workspace/DeepStream-Yolo/labels.txt";
+    std::string engine_path = "models/yolov8n_fp16.engine";
+    std::string labels_path = "DeepStream-Yolo/labels.txt";
     std::string img_path = (argc > 1) ? argv[1] : "";
 
     YOLOv8TRT detector(engine_path, labels_path);

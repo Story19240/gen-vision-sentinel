@@ -8,7 +8,7 @@
 
 ## 启动预检（已提交本段后进入构建）
 
-执行时间：2026-11-19T07:33:33Z（UTC）。工作目录为 `/data/workspace/gen-vision-sentinel`，当前会话 ID 为 `01a1f2b7-f89d-7793-8f15-841cf1c5992b`；`/data/home/.codex/config.toml` 中 `model = "kimi-k3.1-pro"`，与任务单要求一致。
+执行时间：2026-11-19T07:33:33Z（UTC）。工作目录为 `<repo-root>`，当前会话 ID 为 `01a1f2b7-f89d-7793-8f15-841cf1c5992b`；`.codex/config.toml` 中 `model = "kimi-k3.1-pro"`，与任务单要求一致。
 
 执行 `git fetch origin`，退出码 0。当前分支为 `main`，`HEAD` 与 `origin/main` 均为 `b3113cda21e62fc6ee7220b28ad9945dc4b5fdb3`，提交主题为 `docs(spark-cpp): 补充离线移植构建与对拍清单`。跟踪文件无修改、暂存区为空；未跟踪项仅为本任务单和调度方提供的本地配置/结果素材，视频受 `.gitignore` 排除。后续提交只显式暂存报告和验证清单，不暂存本地素材。
 
@@ -28,7 +28,7 @@
 
 ## 第一段：完整媒体版构建（清单第 2 节）
 
-执行时间：2026-11-19T07:38:15Z（UTC）。在 `/data/workspace/gen-vision-sentinel/spark/src` 原样执行：
+执行时间：2026-11-19T07:38:15Z（UTC）。在 `<repo-root>/spark/src` 原样执行：
 
 ```bash
 pkg-config --modversion opencv4

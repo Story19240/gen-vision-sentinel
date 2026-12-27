@@ -2,8 +2,8 @@
 
 **验证设备**：NVIDIA Jetson AGX Xavier 开发套件（SoC: tegra194，16GB 统一内存）  
 **测试时间**：2026-10-04  
-**工作区路径**：`/data/workspace/yolov8_trt_rtsp`  
-**核心引擎**：`/data/models/yolov8n_fp16.engine`  
+**工作区路径**：`<yolo-project-root>`
+**核心引擎**：`models/yolov8n_fp16.engine`
 
 ---
 
@@ -27,21 +27,21 @@
 ### 步骤 1：本地模型导出与网络传输
 * 在 PC 端 Conda `yolov8` 环境下，将官方 `yolov8n.pt` 导出为标准 ONNX（opset=12，带 onnxslim 结构简化）。
 * 导出产物：`yolov8n.onnx`（12.2 MB）。
-* 通过 SSH 高速安全通道直接同步至开发板：`/data/models/yolov8n.onnx`。
+* 通过 SSH 高速安全通道直接同步至开发板：`models/yolov8n.onnx`。
 
 ### 步骤 2：板载 TensorRT FP16 硬件编译
 * 开启满血性能模式：`nvpmodel -m 0 && jetson_clocks`。
 * 调用 TensorRT 原生编译工具 `trtexec`：
   ```bash
-  trtexec --onnx=/data/models/yolov8n.onnx --saveEngine=/data/models/yolov8n_fp16.engine --fp16
+  trtexec --onnx=models/yolov8n.onnx --saveEngine=models/yolov8n_fp16.engine --fp16
   ```
 * 历经 70+ 个深度网络卷积层的 GPU 算子实机遍历测试与自动优化。
 * 成功生成并固化专属硬件引擎：
-  * 文件位置：`/data/models/yolov8n_fp16.engine`
+  * 文件位置：`models/yolov8n_fp16.engine`
   * 引擎大小：**7.6 MB**（FP16 半精度极致压缩）
 
 ### 步骤 3：纯 C++ 推理工程搭建与编译
-* 目录：`/data/workspace/yolov8_trt_rtsp/`
+* 目录：`<yolo-project-root>/`
 * 代码结构：
   * `include/types.h`：检测框与类别数据结构
   * `include/yolov8_trt.h`：YOLOv8 TensorRT 推理引擎类
@@ -83,8 +83,8 @@
 
 进入工程目录后，直接执行：
 ```bash
-cd /data/workspace/yolov8_trt_rtsp
-./yolov8_app /data/models/yolov8n_fp16.engine [可选输入图片/流地址]
+cd <yolo-project-root>
+./yolov8_app models/yolov8n_fp16.engine [可选输入图片/流地址]
 ```
 
 当网络与摄像头（192.168.1.64）打通后，即可直接对接实时流！

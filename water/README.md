@@ -37,7 +37,7 @@ ssh root@192.168.1.100
 tmux a -t agent_work
 
 # 进入测试目录执行一键构建与运行脚本
-cd /data/workspace/water/src/test
+cd water/src/test
 bash run_analyzer.sh
 ```
 

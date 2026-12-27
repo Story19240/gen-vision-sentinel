@@ -9,7 +9,7 @@
 
 | 项 | 实测结论 | 对移植的影响 |
 | :--- | :--- | :--- |
-| water C++ 编译机 | 仓库文档一致写明在 **Jetson AGX Xavier** 的 `/data/workspace/water/src/test` 或 `/data/workspace/water/src` 上构建；本云端工作站只有 `gen-vision-sentinel` 仓库，没有 OpenCV/GStreamer 工具链 | 以 **目标机本地编译** 为既定流程，本工作站不承担生产构建 |
+| water C++ 编译机 | 仓库文档一致写明在 **Jetson AGX Xavier** 的 `water/src/test` 或 `water/src` 上构建；本云端工作站只有 `gen-vision-sentinel` 仓库，没有 OpenCV/GStreamer 工具链 | 以 **目标机本地编译** 为既定流程，本工作站不承担生产构建 |
 | 构建系统 | water 是 **GNU Make + `g++`**，不是 CMake；生产 Makefile 用 C++14、`-O3` | spark 优先沿用 Make，不新增 CMake 依赖 |
 | 编译器实测 | 本次工作站 `g++` 为 **14.2.0 x86_64**；Jetson 端仓库存档只记录 **GCC 9.4.0**，未远程复验 | Jetson 实际 g++ 版本：**未确认** |
 | CMake 实测 | 本次工作站 `cmake` **未找到**；Jetson 端 CMake **未确认，且现有构建不需要** | 当前不用 CMake |
@@ -33,26 +33,26 @@
 
 | 项目 | 结论 | 实测依据 | 状态 |
 | :--- | :--- | :--- | :--- |
-| 编译机器 | Jetson AGX Xavier 16 GB，路径 `/data/workspace/water` | `water/src/README.md`、交接文档、`全局项目文档.md`；本机 `/data/workspace` 下无 `water` 目录 | 已确认来源；当前远程不可复核 |
+| 编译机器 | Jetson AGX Xavier 16 GB，路径 `water` | `water/src/README.md`、交接文档、`全局项目文档.md`；本机 `<board-workspace>` 下无 `water` 目录 | 已确认来源；当前远程不可复核 |
 | 云端工作站 | Debian 13，x86_64，4 vCPU / 8 GiB；无 `/usr/include/opencv4`、无 OpenCV/curl 开发包 | `MACHINE.md`、`uname`、头文件检查 | 已确认 |
 | 编译器 | 板端存档 `GCC 9.4.0`；生产 Makefile 变量 `CXX = g++` | `docs/Jetson 开发板环境说明.md`、`water/src/Makefile` | 板端实测值已存档；本次未复验 |
 | 语言标准 | C++14 | `water/src/Makefile`、`water/src/test/Makefile` 的 `-std=c++14` | 已确认 |
 | CMake | 现有 water 构建未使用 CMake；本次工作站未找到；板端 CMake 版本未确认 | 本次 `command -v cmake` 无结果 | 未确认 |
-| 生产构建命令 | `cd /data/workspace/water/src && make clean && make -j4` | Makefile 和 README | 已确认 |
-| 测试工具构建命令 | `cd /data/workspace/water/src/test && make clean && make -j4` | `water/src/test/README.md` | 已确认 |
-| 一键运行脚本 | `cd /data/workspace/water/src/test && bash run_analyzer.sh` | `run_analyzer.sh` 先切目录后执行 `make -j4` 和 `./water_flow_analyzer` | 已确认脚本行为 |
-| 生产产物 | `/data/workspace/water/src/water_monitor_server` | `water/src/Makefile` 的 `TARGET_SERVER` | 已确认 |
-| 测试产物 | `/data/workspace/water/src/test/water_flow_analyzer` | `water/src/test/Makefile` 的 `TARGETS` | 已确认 |
+| 生产构建命令 | `cd water/src && make clean && make -j4` | Makefile 和 README | 已确认 |
+| 测试工具构建命令 | `cd water/src/test && make clean && make -j4` | `water/src/test/README.md` | 已确认 |
+| 一键运行脚本 | `cd water/src/test && bash run_analyzer.sh` | `run_analyzer.sh` 先切目录后执行 `make -j4` 和 `./water_flow_analyzer` | 已确认脚本行为 |
+| 生产产物 | `water/src/water_monitor_server` | `water/src/Makefile` 的 `TARGET_SERVER` | 已确认 |
+| 测试产物 | `water/src/test/water_flow_analyzer` | `water/src/test/Makefile` 的 `TARGETS` | 已确认 |
 | 标定工具产物 | `water_flow_analyzer` 目标规则可产出 `calibrate_roi`；但默认 `run_analyzer.sh` 不产生它 | Makefile 有规则，`all` 仅有 `water_flow_analyzer` | 已确认 |
 | water_config 搜索路径 | 测试进程向上两级找 `water_config.json`，但 `water_config.example.json` 在 `water/` 下一级；只有把示例复制为 `water/water_config.json` 时命中第三候选 | `water_flow_analyzer.cpp:308-317` 与仓库目录 | 已确认 |
-| 实际板端已编译证据 | 仓库没有二进制、构建日志或本次 SSH 会话输出 | `git ls-files` 无产物；仓库不是 `/data/workspace/water`，不据此推断板端文件状态 | 未确认 |
+| 实际板端已编译证据 | 仓库没有二进制、构建日志或本次 SSH 会话输出 | `git ls-files` 无产物；仓库不是 `water`，不据此推断板端文件状态 | 未确认 |
 | 目标板连通性 | 本次从云工作站执行 `ssh root@192.168.1.100`，端口 22 返回 **Connection refused** | 本次 SSH 实测 | 不可从本机代跑板端构建 |
 | 现有交付格式 | 没有 CMakeLists；有 GNU Makefile | 仓库文件列表 | 已确认 |
 
 补充证据与环境边界：
 
-- `water/src/README.md` §“正式服务编译与运行指南 (Jetson AGX Xavier)”明确给出 SSH 到 `192.168.1.100`、进入 `/data/workspace/water/src` 后 `make clean && make -j4`。
-- `water/src/test/run_analyzer.sh` 是一只包含 `cd /data/workspace/water/src/test` 的板端脚本；其中的绝对路径不能在本云工作站直接执行。
+- `water/src/README.md` §“正式服务编译与运行指南 (Jetson AGX Xavier)”明确给出 SSH 到 `192.168.1.100`、进入 `water/src` 后 `make clean && make -j4`。
+- `water/src/test/run_analyzer.sh` 是一只包含 `cd water/src/test` 的板端脚本；其中的绝对路径不能在本云工作站直接执行。
 - Jetson 系统档记为 Ubuntu 20.04.6 LTS / L4T R35.6.5 / Kernel 5.10.216-tegra；环境说明另有段落将 `g++/cmake` 标为“尚未验证”，因此只能确认构建配置，不把“本次板端重新编译成功”写成已确认。
 - 云端 `g++ 14.2.0` 不能代替 Jetson `GCC 9.4.0` 的版本对拍结论；离线 C++ 的构建和对拍需在项目主本地或目标板执行。
 

@@ -61,7 +61,7 @@
 命令：
 
 ```bash
-trtexec --onnx=/usr/src/tensorrt/data/mnist/mnist.onnx --iterations=2000 --duration=60
+trtexec --onnx=<tensorrt-samples>/mnist/mnist.onnx --iterations=2000 --duration=60
 ```
 
 | 指标 | 结果 |
@@ -110,10 +110,10 @@ ssh nvidia@192.168.137.215
 
 | 路径 | 用途 |
 | --- | --- |
-| `/data/models` | 模型存放（已创建） |
-| `/data/workspace` | 工作目录（已创建） |
+| `models` | 模型存放（已创建） |
+| `<board-workspace>` | 工作目录（已创建） |
 | `/usr/src/tensorrt/samples` | 官方 C++ 示例 |
-| `/usr/src/tensorrt/data/mnist/mnist.onnx` | 测试模型 |
+| `<tensorrt-samples>/mnist/mnist.onnx` | 测试模型 |
 
 C++ 编译（典型）：
 

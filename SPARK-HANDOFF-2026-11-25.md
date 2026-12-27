@@ -17,13 +17,13 @@
 
 | 项目 | 路径或地址 |
 | --- | --- |
-| Legion 源码 | `D:\Codex\gen-vision-sentinel` |
-| Jetson 源码 | `/data/workspace/gen-vision-sentinel` |
-| 生产配置 | `/data/workspace/gen-vision-sentinel/spark/spark_config.json` |
+| Legion 源码 | `Codex\gen-vision-sentinel` |
+| Jetson 源码 | `<repo-root>` |
+| 生产配置 | `<repo-root>/spark/spark_config.json` |
 | 生产服务 | `spark/src/bin/spark_monitor_server --config spark/spark_config.json` |
-| 生产事件产物 | `/data/workspace/gen-vision-sentinel/spark/recordings/` |
-| 当前服务日志 | `/data/workspace/spark-jetson-validation/production-service-calibration-fix-20261125.log` |
-| 当前服务 PID 文件 | `/data/workspace/spark-jetson-validation/production-service.pid` |
+| 生产事件产物 | `<repo-root>/spark/recordings/` |
+| 当前服务日志 | `<runtime-root>/spark-jetson-validation/production-service-calibration-fix-20261125.log` |
+| 当前服务 PID 文件 | `<runtime-root>/spark-jetson-validation/production-service.pid` |
 | Jetson Web | `127.0.0.1:8081` |
 | Legion 浏览器 | `http://127.0.0.1:18081` |
 
@@ -95,7 +95,7 @@ CALIBRATION_FIX_REGRESSION_OK
 - 当前 Visitor 配置是 **XTCP P2P 优先，STCP 公网中转兜底**，不是纯中转，也不是纯 P2P。
 - P2P 打洞成功不代表长期视频稳定。原始预览约 20 FPS、1080p MJPEG，链路不稳定时 SSH 长连接会断开。
 - 曾使用临时 STCP 配置做对照，但测试后已恢复 `visitor.toml` 的 P2P 优先配置。
-- `D:\Codex\frp\controller\visitor-stcp-test.toml` 是临时测试产物，不是当前活动配置，不要误用或上传。
+- `Codex\frp\controller\visitor-stcp-test.toml` 是临时测试产物，不是当前活动配置，不要误用或上传。
 
 ### 3.2 本地转发实现
 
@@ -107,8 +107,8 @@ CALIBRATION_FIX_REGRESSION_OK
 ### 3.3 Go 控制端扩展
 
 - 原 `agent-controller.exe` 未替换。
-- 为端口转发新增了独立程序：`D:\Codex\frp\controller\linux_go\agent-controller-forward.exe`。
-- 对应源码为 `D:\Codex\frp\controller\linux_go\src\forward.go`，并在 `src/main.go` 注册了 `forward` 命令。
+- 为端口转发新增了独立程序：`Codex\frp\controller\linux_go\agent-controller-forward.exe`。
+- 对应源码为 `Codex\frp\controller\linux_go\src\forward.go`，并在 `src/main.go` 注册了 `forward` 命令。
 - 这些控制端文件位于本仓库之外，不属于本次 GitHub 功能提交。
 
 ### 3.4 生产运行缺口
@@ -127,7 +127,7 @@ CALIBRATION_FIX_REGRESSION_OK
 必须阅读：
 
 ```text
-D:\Codex\frp\controller\linux_go\AGENT_GUIDE_LINUX.md
+Codex\frp\controller\linux_go\AGENT_GUIDE_LINUX.md
 ```
 
 - 远端 shell 默认只使用 Go 控制端的 `type` 同屏执行。
@@ -139,24 +139,24 @@ D:\Codex\frp\controller\linux_go\AGENT_GUIDE_LINUX.md
 ### 4.2 核对服务状态
 
 ```powershell
-$controller = 'D:\Codex\frp\controller\linux_go\agent-controller.exe'
-& $controller type 'cd /data/workspace/gen-vision-sentinel; ps -p "$(cat /data/workspace/spark-jetson-validation/production-service.pid)" -o pid,stat,etime,cmd; python3 -c ''import json,urllib.request; s=json.load(urllib.request.urlopen("http://127.0.0.1:8081/api/status",timeout=5)); print(s["mode"],s["source_online"],s["frame_width"],s["frame_height"],s["relay_trip_enabled"],s["relay_energized"])'''
+$controller = 'Codex\frp\controller\linux_go\agent-controller.exe'
+& $controller type 'cd <repo-root>; ps -p "$(cat <runtime-root>/spark-jetson-validation/production-service.pid)" -o pid,stat,etime,cmd; python3 -c ''import json,urllib.request; s=json.load(urllib.request.urlopen("http://127.0.0.1:8081/api/status",timeout=5)); print(s["mode"],s["source_online"],s["frame_width"],s["frame_height"],s["relay_trip_enabled"],s["relay_energized"])'''
 ```
 
 若进程不存在，先确认配置没有变化，再启动：
 
 ```bash
-cd /data/workspace/gen-vision-sentinel
+cd <repo-root>
 nohup spark/src/bin/spark_monitor_server --config spark/spark_config.json \
-  > /data/workspace/spark-jetson-validation/production-service-calibration-fix-20261125.log 2>&1 &
+  > <runtime-root>/spark-jetson-validation/production-service-calibration-fix-20261125.log 2>&1 &
 ```
 
-将新 PID 写入 `/data/workspace/spark-jetson-validation/production-service.pid`。不要结束名称相似但归属不明的进程。
+将新 PID 写入 `<runtime-root>/spark-jetson-validation/production-service.pid`。不要结束名称相似但归属不明的进程。
 
 ### 4.3 恢复 Legion 浏览器
 
 ```powershell
-& 'D:\Codex\frp\controller\linux_go\agent-controller-forward.exe' forward 18081 127.0.0.1 8081
+& 'Codex\frp\controller\linux_go\agent-controller-forward.exe' forward 18081 127.0.0.1 8081
 ```
 
 保持该进程运行，浏览器打开 `http://127.0.0.1:18081`。若提示转发被禁止，先检查便携 SSH 的 `AllowTcpForwarding`；修改和重载前需要项目主授权。

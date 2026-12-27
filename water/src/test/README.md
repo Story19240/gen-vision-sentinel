@@ -28,7 +28,7 @@ ssh root@192.168.1.100      # 交换机网络 (或 USB 应急网络: ssh root@19
 tmux a -t agent_work
 
 # 2. 进入测试与标定工具目录
-cd /data/workspace/water/src/test
+cd water/src/test
 
 # 3. 编译动能分析与全链路服务
 make clean && make -j4

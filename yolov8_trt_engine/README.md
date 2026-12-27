@@ -27,7 +27,7 @@ trt_engine/
 ### 1. 一键编译
 在工程根目录下直接调用 `make`：
 ```bash
-cd /data/workspace/yolov8_trt_rtsp   # (对应板载工程目录)
+cd <yolo-project-root>   # (对应板载工程目录)
 make clean && make -j4
 ```
 编译产物为原生二进制程序：**`yolov8_app`**。
@@ -35,7 +35,7 @@ make clean && make -j4
 ### 2. 运行单图检测验证
 ```bash
 # 执行实测验证并输出画框图片 annotated_result.jpg
-./yolov8_app /data/models/yolov8n_fp16.engine /data/workspace/frame_033.jpg
+./yolov8_app models/yolov8n_fp16.engine frame_033.jpg
 ```
 
 ---
