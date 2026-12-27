@@ -25,17 +25,19 @@ node --check scripts/browser_verify.mjs
 echo "[3/6] water event latch"
 g++ -std=c++14 water/src/test/water_event_latch_test.cpp -o "$TMP_DIR/water_event_latch_test"
 "$TMP_DIR/water_event_latch_test"
-rg -q 'p\.event_latch\.confirm_alarm\(\)' water/src/test/water_flow_analyzer.cpp
-rg -q 'record_event_locked\(' water/src/test/water_flow_analyzer.cpp
+grep -Eq 'p\.event_latch\.confirm_alarm\(\)' water/src/test/water_flow_analyzer.cpp
+grep -Eq 'record_event_locked\(' water/src/test/water_flow_analyzer.cpp
 
 echo "[4/6] hardcoded workspace path scan"
 WORKSPACE_DATA_PATTERN="/$(printf '%s' 'data')/"
 HOME_PATH_PATTERN="/$(printf '%s' 'home')/"
 WINDOWS_DRIVE_PATTERN='[A-Za-z]:\\'
-if rg -n -e "$WORKSPACE_DATA_PATTERN" -e "$HOME_PATH_PATTERN" -e "$WINDOWS_DRIVE_PATTERN" \
-    --glob '!ORDER*.md' \
-    --glob '!*.mp4' --glob '!*.jpg' --glob '!*.png' --glob '!*.pyc' \
-    --glob '!.git/**' .; then
+if grep -RInE \
+    --binary-files=without-match \
+    --exclude='ORDER*.md' \
+    --exclude='*.mp4' --exclude='*.jpg' --exclude='*.png' --exclude='*.pyc' \
+    --exclude-dir='.git' \
+    -- "$WORKSPACE_DATA_PATTERN|$HOME_PATH_PATTERN|$WINDOWS_DRIVE_PATTERN" .; then
     echo "hardcoded absolute path found" >&2
     exit 1
 fi
