@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>管理 · 冷却水流监测</title>
+  <link rel="stylesheet" href="/assets/admin.css">
+</head>
+<body>
+  <header class="admin-header">
+    <h1>管理 · 冷却水流监测</h1>
+    <span class="admin-badge">ADMIN</span>
+    <span id="headerStatus" class="header-status">正在读取状态</span>
+  </header>
+  <main class="admin-layout">
+    <section class="stage-wrap">
+      <div class="video-stage">
+        <img id="liveVideo" src="" alt="实时画面">
+        <canvas id="overlay"></canvas>
+      </div>
+      <div id="selectionStatus" class="stage-summary">未选择区域</div>
+      <div class="panel" style="margin-top:12px">
+        <h2>当前状态</h2>
+        <div id="statusSummary" class="muted">-</div>
+        <div id="eventSummary" class="muted" style="margin-top:6px">-</div>
+      </div>
+    </section>
+    <section class="control-column">
+      <section class="panel">
+        <h2>管口标定</h2>
+        <p class="muted">先在画面上拖拽，再绑定管口或锚点。快捷键 1–6 / A。</p>
+        <div class="pipe-buttons">
+          <button class="action bind-pipe" type="button" data-pipe-id="1">绑定 1号管</button>
+          <button class="action bind-pipe" type="button" data-pipe-id="2">绑定 2号管</button>
+          <button class="action bind-pipe" type="button" data-pipe-id="3">绑定 3号管</button>
+          <button class="action bind-pipe" type="button" data-pipe-id="4">绑定 4号管</button>
+          <button class="action bind-pipe" type="button" data-pipe-id="5">绑定 5号管</button>
+          <button class="action bind-pipe" type="button" data-pipe-id="6">绑定 6号管</button>
+        </div>
+        <div class="actions">
+          <button id="setAnchor" class="action" type="button">设置抗抖锚点</button>
+          <button id="clearAnchor" class="action danger" type="button">清空锚点</button>
+        </div>
+        <div id="anchorStatus" class="muted" style="margin-top:8px">未启用</div>
+      </section>
+      <section class="panel">
+        <h2>管口列表与阈值</h2>
+        <div id="pipeList" class="pipe-list"><span class="muted">暂无管口</span></div>
+        <div class="actions">
+          <button id="clearPipes" class="action danger" type="button">清空管口</button>
+          <button id="loadHistory" class="action" type="button">载入历史配置</button>
+        </div>
+      </section>
+      <section class="panel">
+        <h2>监控流程</h2>
+        <div class="actions">
+          <button id="enterCalibration" class="action warning" type="button">进入标定模式</button>
+          <button id="startMonitoring" class="action success" type="button">确认并开始监控</button>
+          <button id="cutoff" class="action" type="button">模拟断流</button>
+        </div>
+        <div id="cutoffState" class="muted" style="margin-top:8px">模拟断流未启用</div>
+      </section>
+      <section class="panel">
+        <h2>业务参数</h2>
+        <div class="field"><label for="alarmDuration">报警确认 (秒)</label><input id="alarmDuration" type="number" min="0.1" step="0.1"></div>
+        <div class="field"><label for="recoveryDuration">恢复确认 (秒)</label><input id="recoveryDuration" type="number" min="0.1" step="0.1"></div>
+        <div class="field"><label for="cooldown">飞书冷却 (秒)</label><input id="cooldown" type="number" min="1" step="1"></div>
+        <div class="actions"><button id="saveBusiness" class="action primary" type="button">保存业务参数</button></div>
+        <h3>视觉高级参数</h3>
+        <div class="field"><label for="emaAlpha">EMA 平滑系数</label><input id="emaAlpha" type="number" min="0.05" max="0.99" step="0.05"></div>
+        <div class="field"><label for="diffThreshold">帧差阈值</label><input id="diffThreshold" type="number" min="3" max="80" step="1"></div>
+        <div class="field"><label for="blurSize">高斯核大小</label><select id="blurSize"><option value="3">3</option><option value="5">5</option><option value="7">7</option></select></div>
+        <div class="actions"><button id="saveVision" class="action primary" type="button">保存视觉参数</button></div>
+      </section>
+      <section class="panel">
+        <h2>飞书通知</h2>
+        <label class="inline" for="feishuAuto"><input id="feishuAuto" type="radio" name="feishuMode" value="auto" checked><span>自动探测</span></label>
+        <label class="inline" for="feishuCustom" style="margin-top:7px"><input id="feishuCustom" type="radio" name="feishuMode" value="custom"><span>自定义地址</span></label>
+        <div class="field-stack" style="margin-top:8px">
+          <label for="feishuUrl">监测页链接</label>
+          <input id="feishuUrl" type="text" placeholder="http://device-host:8090/water">
+        </div>
+        <div id="feishuEffective" class="muted">尚未获取</div>
+        <div class="actions"><button id="saveFeishu" class="action primary" type="button">保存飞书链接</button></div>
+      </section>
+    </section>
+  </main>
+  <div id="toast" class="toast" hidden></div>
+  <script src="/assets/admin-water.js"></script>
+</body>
+</html>

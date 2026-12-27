@@ -112,19 +112,9 @@ void send_response(
     close(fd);
 }
 
-std::string html_document() {
-    char executable[4096] = {0};
-    const ssize_t length = readlink("/proc/self/exe", executable, sizeof(executable) - 1);
-    std::string directory = "spark/src/bin";
-    if (length > 0) {
-        std::string path(executable, static_cast<std::size_t>(length));
-        directory = path.substr(0, path.find_last_of('/'));
-    }
-    const std::vector<std::string> paths = {
-        "spark/src/monitor_studio.html",
-        "monitor_studio.html",
-        "../monitor_studio.html",
-        directory + "/../monitor_studio.html"};
+std::string read_first_file(
+    const std::vector<std::string>& paths,
+    const std::string& missing_message) {
     for (const std::string& path : paths) {
         std::ifstream input(path);
         if (!input.good()) continue;
@@ -132,7 +122,45 @@ std::string html_document() {
         content << input.rdbuf();
         return content.str();
     }
-    return "<!doctype html><title>Spark monitor</title><h1>monitor_studio.html not found</h1>";
+    return missing_message;
+}
+
+std::string html_document() {
+    return read_first_file(
+        {"spark/src/monitor_studio.html", "monitor_studio.html", "../monitor_studio.html"},
+        "<!doctype html><title>Spark monitor</title><h1>monitor page not found</h1>");
+}
+
+std::string admin_document() {
+    return read_first_file(
+        {"spark/src/admin_studio.html", "admin_studio.html", "../admin_studio.html"},
+        "<!doctype html><title>Spark admin</title><h1>admin page not found</h1>");
+}
+
+bool serve_static_asset(int client_fd, const std::string& path) {
+    const struct {
+        const char* route;
+        const char* file;
+        const char* content_type;
+    } assets[] = {
+        {"/assets/sentinel.css", "web/assets/sentinel.css", "text/css; charset=utf-8"},
+        {"/assets/monitor.js", "web/assets/monitor.js", "text/javascript; charset=utf-8"},
+        {"/assets/admin.css", "web/assets/admin.css", "text/css; charset=utf-8"},
+        {"/assets/admin-spark.js", "web/assets/admin-spark.js", "text/javascript; charset=utf-8"},
+    };
+    for (const auto& asset : assets) {
+        if (path != asset.route) continue;
+        std::ifstream input(asset.file);
+        if (!input.good()) {
+            send_response(client_fd, "404 Not Found", "text/plain", "asset not found");
+            return true;
+        }
+        std::ostringstream content;
+        content << input.rdbuf();
+        send_response(client_fd, "200 OK", asset.content_type, content.str());
+        return true;
+    }
+    return false;
 }
 
 std::string content_type(const std::string& path) {
@@ -167,10 +195,15 @@ void http_client(int client_fd) {
                 g_service->handle_api(path, query));
             return;
         }
-        if (path == "/" || path == "/index.html" || path == "/calibrate") {
+        if (path == "/" || path == "/index.html") {
             send_response(client_fd, "200 OK", "text/html; charset=utf-8", html_document());
             return;
         }
+        if (path == "/admin" || path == "/admin/" || path == "/calibrate") {
+            send_response(client_fd, "200 OK", "text/html; charset=utf-8", admin_document());
+            return;
+        }
+        if (serve_static_asset(client_fd, path)) return;
         if (path.find("/recordings/") == 0) {
             const std::string name = path.substr(std::strlen("/recordings/"));
             if (name.empty() || name.find("..") != std::string::npos ||
@@ -255,7 +288,7 @@ std::string configured_rtsp_url(const ServerOptions& options) {
     std::string url = env_or("SPARK_RTSP_URL");
     if (url.empty()) url = env_or("RTSP_URL");
     if (url.empty()) {
-        std::ifstream input("/root/.rtsp_url");
+        std::ifstream input("spark/.rtsp_url");
         std::getline(input, url);
     }
     return url;

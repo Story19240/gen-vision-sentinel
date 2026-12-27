@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>冷却水流监测</title>
+  <link rel="stylesheet" href="/assets/sentinel.css">
+</head>
+<body data-service="water">
+  <header class="topbar">
+    <span class="brand-mark" aria-hidden="true"></span>
+    <h1>冷却水流监测</h1>
+    <span id="serviceState" class="state offline"><span id="connectionState">连接中</span></span>
+    <span id="source" class="source">正在获取状态</span>
+  </header>
+  <main class="layout">
+    <section>
+      <div id="offlineBanner" class="offline-banner" hidden>服务离线，页面会自动重试。</div>
+      <div class="video-stage" aria-label="实时画面">
+        <img id="streamFront" class="stream-layer" alt="现场实时画面">
+        <img id="streamBack" class="stream-layer" alt="">
+      </div>
+      <div id="metrics" class="metrics" aria-label="实时指标"></div>
+    </section>
+    <aside class="sidebar">
+      <section class="panel">
+        <div class="panel-head">
+          <h2>异常事件</h2>
+          <span id="eventCount" class="muted">0 条</span>
+        </div>
+        <div id="eventsEmpty" class="muted">暂无异常抓拍</div>
+        <div id="eventViewer" hidden>
+          <label class="event-field" for="eventSelect">
+            选择异常记录（最新在前）
+            <select id="eventSelect" aria-label="选择异常抓拍记录"></select>
+          </label>
+          <div class="event-preview">
+            <img id="eventSnapshot" alt="当前选中的异常抓拍" decoding="async" hidden>
+            <div id="eventSnapshotHint" class="muted" hidden></div>
+          </div>
+          <div id="eventMeta" class="event-meta"></div>
+          <div class="event-links">
+            <a id="snapshotLink" target="_blank" rel="noopener" hidden>查看抓拍原图</a>
+            <a id="clipLink" target="_blank" rel="noopener" hidden>查看前后录像</a>
+            <span id="clipStatus" class="muted"></span>
+          </div>
+        </div>
+      </section>
+      <section class="panel">
+        <h2>查看说明</h2>
+        <p class="muted">本页为只读监测界面，实时画面采用双缓冲；异常记录只保留一个预览图片节点，不随事件数量累积。</p>
+      </section>
+    </aside>
+  </main>
+  <script src="/assets/monitor.js"></script>
+</body>
+</html>

@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>管理 · 碳刷火花监测</title>
+  <link rel="stylesheet" href="/assets/admin.css">
+</head>
+<body>
+  <header class="admin-header">
+    <h1>管理 · 碳刷火花监测</h1>
+    <span class="admin-badge">ADMIN</span>
+    <span id="headerStatus" class="header-status">正在读取状态</span>
+  </header>
+  <main class="admin-layout">
+    <section class="stage-wrap">
+      <div class="video-stage">
+        <img id="liveVideo" src="" alt="实时画面">
+        <canvas id="overlay"></canvas>
+      </div>
+      <div id="selectionStatus" class="stage-summary">未选择区域</div>
+      <div class="panel" style="margin-top:12px">
+        <h2>当前状态</h2>
+        <div id="statusSummary" class="muted">-</div>
+        <div id="eventSummary" class="muted" style="margin-top:6px">-</div>
+      </div>
+    </section>
+    <section class="control-column">
+      <section class="panel">
+        <h2>区域标定</h2>
+        <div id="roiStatus" class="muted" style="margin-bottom:9px">等待实时画面</div>
+        <div class="actions">
+          <button id="bindContact" class="action" type="button">绑定接触区</button>
+          <button id="bindFalling" class="action" type="button">绑定下落区</button>
+          <button id="bindReference" class="action" type="button">绑定参照区</button>
+        </div>
+        <div class="actions">
+          <button id="clearRois" class="action danger" type="button">清空区域</button>
+          <button id="loadHistory" class="action" type="button">载入历史配置</button>
+          <button id="enterCalibration" class="action warning" type="button">进入标定模式</button>
+          <button id="startMonitoring" class="action success" type="button">确认并开始监控</button>
+        </div>
+      </section>
+      <section class="panel">
+        <h2>算法参数</h2>
+        <div class="field"><label for="thresholdSaturation">相对饱和率阈值</label><input id="thresholdSaturation" type="number" min="0" step="0.0001"></div>
+        <div class="field"><label for="thresholdFlicker">闪烁阈值</label><input id="thresholdFlicker" type="number" min="0" step="0.01"></div>
+        <div class="field"><label for="thresholdColor">颜色匹配阈值</label><input id="thresholdColor" type="number" min="0" max="1" step="0.01"></div>
+        <div class="field"><label for="confirmDuration">确认时长 (ms)</label><input id="confirmDuration" type="number" min="0" step="10"></div>
+        <div class="field"><label for="cooldownSeconds">飞书冷却 (秒)</label><input id="cooldownSeconds" type="number" min="0" step="1"></div>
+        <div class="actions"><button id="saveParams" class="action primary" type="button">保存算法参数</button></div>
+      </section>
+      <section class="panel">
+        <h2>继电器联动</h2>
+        <label class="inline" for="relayEnabled"><input id="relayEnabled" type="checkbox"><span>确认异常时 Y1 通电并锁存</span></label>
+        <div id="relayState" class="muted" style="margin-top:8px">未启用</div>
+        <div class="actions">
+          <button id="saveRelay" class="action primary" type="button">保存联动设置</button>
+          <button id="resetRelay" class="action danger" type="button">Y1 断电复位</button>
+        </div>
+      </section>
+      <section class="panel">
+        <h2>飞书通知</h2>
+        <div class="field-stack">
+          <label for="feishuUrl">大屏链接 / auto</label>
+          <input id="feishuUrl" type="text">
+        </div>
+        <div id="feishuState" class="muted">未配置</div>
+        <div class="actions">
+          <button id="saveFeishu" class="action primary" type="button">保存链接</button>
+          <button id="testFeishu" class="action" type="button">发送测试卡片</button>
+        </div>
+      </section>
+    </section>
+  </main>
+  <div id="toast" class="toast" hidden></div>
+  <script src="/assets/admin-spark.js"></script>
+</body>
+</html>

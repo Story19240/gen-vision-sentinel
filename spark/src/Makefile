@@ -35,7 +35,7 @@ $(NO_OPENCV_TARGET): $(CORE_SOURCES) main.cpp $(HEADERS)
 
 monitor: $(MONITOR_TARGET)
 
-$(MONITOR_TARGET): $(MONITOR_SOURCES) monitor_service.h monitor_studio.html
+$(MONITOR_TARGET): $(MONITOR_SOURCES) monitor_service.h monitor_studio.html admin_studio.html ../../web/assets/sentinel.css ../../web/assets/monitor.js ../../web/assets/admin.css ../../web/assets/admin-spark.js
 	@mkdir -p $(BIN_DIR)
 	$(CXX) $(CXXFLAGS) -I. $(MONITOR_OPENCV_CFLAGS) $(GST_CFLAGS) $(MONITOR_SOURCES) $(MONITOR_OPENCV_LIBS) $(GST_LIBS) -lcurl -lpthread -o $@
 

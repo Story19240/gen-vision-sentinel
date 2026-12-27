@@ -1,7 +1,10 @@
-#!/bin/bash
-cd /data/workspace/water/src/test
-make -j4
-if [ $? -eq 0 ]; then
-    unset DISPLAY
-    ./water_flow_analyzer
-fi
+#!/usr/bin/env bash
+set -e
+
+SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+ROOT_DIR=$(cd "$SCRIPT_DIR/../../.." && pwd)
+cd "$ROOT_DIR"
+
+make -C water/src/test
+unset DISPLAY
+exec water/src/test/water_flow_analyzer "$@"
