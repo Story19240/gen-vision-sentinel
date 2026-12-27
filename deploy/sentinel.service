@@ -1,0 +1,17 @@
+[Unit]
+Description=Generator Vision Sentinel (spark + water + gateway)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/data/workspace/gen-vision-sentinel
+ExecStart=/bin/bash /data/workspace/gen-vision-sentinel/run_sentinel.sh
+Restart=always
+RestartSec=5s
+KillSignal=SIGTERM
+TimeoutStopSec=20
+
+[Install]
+WantedBy=multi-user.target
